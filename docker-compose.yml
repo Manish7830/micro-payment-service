@@ -1,0 +1,69 @@
+services:
+  payment_service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    image: manish7830/payment-service:1.0
+    container_name: payment-service
+
+    ports:
+      - "8006:8006"
+
+    environment:
+      PORT: "8006"
+
+      DATABASE_URL: >-
+        postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@payment_db:5432/${POSTGRES_DB:-payment_db}
+
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:?RAZORPAY_KEY_ID is required}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:?RAZORPAY_KEY_SECRET is required}
+
+      ORDER_SERVICE_URL: http://${ORDER_HOST}:${ORDER_PORT:-8005}
+
+    depends_on:
+      payment_db:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8006/health', timeout=3)\" || exit 1"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+
+    restart: unless-stopped
+
+  payment_db:
+    image: postgres:16-alpine
+    container_name: payment-db
+
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-payment_db}
+
+    volumes:
+      - payment_db_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-payment_db}"
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+    restart: unless-stopped
+
+volumes:
+  payment_db_data:
